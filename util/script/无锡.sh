@@ -32,10 +32,10 @@ fi
 ftp_host=localhost
 ftp_port=123456
 ftp_user=tencent
-ftp_pwd=jd
+# Wget 通过本机 ~/.netrc 读取 FTP 登录信息，勿将密码写入命令行。
 ftp_base_path='rtic/c=110000'
 echo ${ftp_base_path}
 
 download(){
-  wget wget -c -m -t 5 --ftp-user=${ftp_user}  --ftp-password=${ftp_pwd} ftp://${ftp_user}:${ftp_pwd}@${ftp_host}:${ftp_port}/${ftp_user}/${ftp_base_path}
+  wget -c -m -t 5 "ftp://${ftp_host}:${ftp_port}/${ftp_user}/${ftp_base_path}"
 }

@@ -33,7 +33,11 @@ public class ConnectionUtils {
         factory.setUsername("sunkuan");
 
         //设置密码
-        factory.setPassword("123456");
+        String password = System.getenv("RABBITMQ_PASSWORD");
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("RABBITMQ_PASSWORD is required");
+        }
+        factory.setPassword(password);
 
 
         return factory.newConnection();

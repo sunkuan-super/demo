@@ -15,13 +15,13 @@ public class User {
 
     private String username;
 
+    @lombok.ToString.Exclude
     private String password;
 
     public static void main(String[] args) {
         User user = new User();
         user.setId(1);
         user.setUsername("11");
-        user.setPassword("111");
 
         System.out.println(user);
     }

@@ -22,7 +22,8 @@ object ParquetWrite {
       .option("driver","com.mysql.cj.jdbc.Driver")
       .option("dbtable","student")
       .option("user","root")
-      .option("password","123456").load()
+      .option("password", sys.env.get("SPARK_MYSQL_PASSWORD").filter(_.nonEmpty)
+        .getOrElse(throw new IllegalStateException("SPARK_MYSQL_PASSWORD is required"))).load()
 
     jdbcDF.select("id","name").write.save("spark/file/student.parquet")
 

@@ -23,5 +23,6 @@ public class User {
     //    @Column(name = "name")
     private String name;
 
+    @lombok.ToString.Exclude
     private String password;
 }

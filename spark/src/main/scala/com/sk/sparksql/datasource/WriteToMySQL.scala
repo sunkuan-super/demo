@@ -21,15 +21,10 @@ object WriteToMySQL {
 
     val prop = new Properties()
     prop.put("user","root")
-    prop.put("password","123456")
+    prop.put("password", sys.env.get("SPARK_MYSQL_PASSWORD").filter(_.nonEmpty)
+        .getOrElse(throw new IllegalStateException("SPARK_MYSQL_PASSWORD is required")))
     prop.put("driver","com.mysql.cj.jdbc.Driver")
 
-//    val jdbcDF = spark.read.format("jdbc")
-//      .option("url","jdbc:mysql://localhost:3306/spark?serverTimezone=Asia/Shanghai&useSSL=false&characterEncoding=utf-8")
-//      .option("driver","com.mysql.cj.jdbc.Driver")
-//      .option("dbtable","student")
-//      .option("user","root")
-//      .option("password","123456").load()
     import spark.implicits._
     val jdbcDF = spark.sparkContext.makeRDD(Array((1,"hadoop","nan",24),(2,"hive","nv",25),(3,"hbase","nan",26))).toDF("id","name","gender","age")
 
