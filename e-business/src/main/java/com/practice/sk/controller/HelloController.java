@@ -4,8 +4,8 @@ import com.practice.sk.config.CityConfig;
 import com.practice.sk.config.PersonsConfig;
 import com.practice.sk.config.StudentConfig;
 
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
  * @Author: sunkuan
  * @Date: 2020/6/22 - 11:23
  */
-@Api(value = "任务小区接口",tags = {"任务小区接口"})
+@Tag(name = "任务小区接口")
 @Controller
 @ResponseBody
 public class HelloController {
@@ -34,7 +34,7 @@ public class HelloController {
     @Value("${name}")
     private String name;
 
-    @ApiOperation(value = "查询任务小区分业务列表")
+    @Operation(summary = "查询任务小区分业务列表")
     @GetMapping("hello")
     public String hello(){
         System.out.println(name);

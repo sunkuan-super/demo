@@ -1,8 +1,7 @@
 package com.practice.sk.poi;
 
 
-import com.alibaba.excel.util.StringUtils;
-import com.monitorjbl.xlsx.StreamingReader;
+import com.github.pjfanning.xlsx.StreamingReader;
 import org.apache.poi.ss.usermodel.*;
 
 
@@ -106,10 +105,10 @@ public class ReadBigFile {
             return "";
         }
 
-        CellType cellType = cell.getCellTypeEnum();
+        CellType cellType = cell.getCellType();
         switch (cellType) {
             case NUMERIC:
-                return cell.getStringCellValue();
+                return String.valueOf(cell.getNumericCellValue());
             case STRING:
                 return cell.getStringCellValue();
             case BOOLEAN:
@@ -121,7 +120,7 @@ public class ReadBigFile {
                 return String.valueOf(cell.getErrorCellValue());
             case BLANK:
             default:
-                return StringUtils.EMPTY;
+                return "";
         }
     }
 

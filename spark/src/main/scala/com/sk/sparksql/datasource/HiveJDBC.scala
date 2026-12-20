@@ -1,38 +1,30 @@
 package com.sk.sparksql.datasource
 
-import java.sql.DriverManager
+import java.sql.{Connection, DriverManager}
+import java.util.Properties
 
-import com.sk.Utils
-
-/**
- * @Title: HiveJDBC
- * @Package: com.sk.sparksql.datasource
- * @Description:
- * @Author: sunkuan
- * @Date: 2020/7/28 - 13:05
- */
+/** Apache Kyuubi connects to HiveServer2 without embedding a local Hive metastore. */
 object HiveJDBC {
-  def main(args: Array[String]): Unit = {
-    Utils.initKerberos()
-    var driver = "org.apache.hive.jdbc.HiveDriver"
+  val driver = "org.apache.kyuubi.jdbc.KyuubiHiveDriver"
+
+  def checkDriver(url: String): Unit = {
+    require(url.startsWith("jdbc:kyuubi://"), "HIVE_JDBC_URL must use jdbc:kyuubi://")
     Class.forName(driver)
+    require(DriverManager.getDriver(url).getClass.getName == driver, "Unexpected HiveServer2 driver")
+  }
 
-    // 获取connection
-    val (url,username,password) = ("jdbc:hive2://sk:10000/ha;principal=hdfs/hdfs@SK.COM","hdfs@SK.COM","spark/file/hdfs-sk.keytab")
+  def withConnection[A](body: Connection => A): A = {
+    val url = sys.env.getOrElse("HIVE_JDBC_URL",
+      throw new IllegalStateException("HIVE_JDBC_URL is required"))
+    checkDriver(url)
+    val props = new Properties()
+    sys.env.get("HIVE_JDBC_USER").foreach(u => props.setProperty("user", u))
+    sys.env.get("HIVE_JDBC_PASSWORD").foreach(p => props.setProperty("password", p))
+    val conn = DriverManager.getConnection(url, props)
+    try body(conn) finally conn.close()
+  }
 
-    println(url)
-
-    val conn = DriverManager.getConnection(url,username,password)
-//    val sql = "SELECT count(*) as mycount FROM mytest1.myt1";
-//    val preparedStatement = conn.prepareStatement(sql)
-//    val resultSet = preparedStatement.executeQuery()
-//
-//    while (resultSet.next()){
-//      resultSet.getInt(0)
-//    }
-//
-//    resultSet.close()
-//    preparedStatement.close()
-//    conn.close()
+  def main(args: Array[String]): Unit = withConnection { conn =>
+    println(s"Connected via ${conn.getMetaData.getDriverName}")
   }
 }

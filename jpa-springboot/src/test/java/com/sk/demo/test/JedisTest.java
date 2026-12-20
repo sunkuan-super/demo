@@ -148,7 +148,7 @@ public class JedisTest {
         jedis.zadd("mysortedset",30,"猴子");
 
         //获取
-        Set<String> mysortedset = jedis.zrange("mysortedset", 0, -1);
+        List<String> mysortedset = jedis.zrange("mysortedset", 0, -1);
         System.out.println(mysortedset);
         //3.关闭连接
         jedis.close();
