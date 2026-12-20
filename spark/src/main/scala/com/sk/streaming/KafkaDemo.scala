@@ -1,6 +1,7 @@
 package com.sk.streaming
 
 
+import org.apache.kafka.common.serialization.StringDeserializer
 import org.apache.spark.SparkConf
 import org.apache.spark.streaming.kafka010.{ConsumerStrategies, HasOffsetRanges, KafkaUtils, LocationStrategies, OffsetRange}
 import org.apache.spark.streaming.{Seconds, StreamingContext}
@@ -14,12 +15,13 @@ object KafkaDemo {
 
     val brokers = "master:9092,slave:9092,slave1:9092"
 
-    val kafkaParams: Map[String, String] = Map("bootstrap.server" -> brokers, "auto.offset.reset" -> "smallest")
+    val kafkaParams = Map[String, Object](
+      "bootstrap.servers" -> brokers, "group.id" -> "KafkaDemo",
+      "key.deserializer" -> classOf[StringDeserializer],
+      "value.deserializer" -> classOf[StringDeserializer],
+      "enable.auto.commit" -> java.lang.Boolean.FALSE, "auto.offset.reset" -> "earliest")
     val topic = Set("myKafka0")
-    // 使用map后不能提取Offset的信息
-    // val kafkaDS = KafkaUtils.createDirectStream[String, String, StringDecoder, StringDecoder](ssc, kafkaParams, topic) //.map(_._2)
-
-    val consumerStrategies = ConsumerStrategies.Subscribe(topic, kafkaParams)
+    val consumerStrategies = ConsumerStrategies.Subscribe[String, String](topic, kafkaParams)
     val kafkaDS = KafkaUtils.createDirectStream(ssc, LocationStrategies.PreferConsistent, consumerStrategies)
 
 

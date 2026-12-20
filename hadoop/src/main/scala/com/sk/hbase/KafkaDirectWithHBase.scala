@@ -1,17 +1,15 @@
 package com.sk.hbase
 
-import kafka.common.TopicAndPartition
-import kafka.message.MessageAndMetadata
-import kafka.serializer.StringDecoder
-import kafka.utils.ZkUtils
-import org.I0Itec.zkclient.ZkClient
-import org.apache.hadoop.hbase.{HBaseConfiguration, HColumnDescriptor, HTableDescriptor, TableName}
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.serialization.StringDeserializer
+import scala.collection.JavaConverters._
+import org.apache.hadoop.hbase.{HBaseConfiguration, TableName}
 import org.apache.hadoop.hbase.client.{ConnectionFactory, Put, Scan}
 import org.apache.hadoop.hbase.util.Bytes
-import org.apache.log4j.{Level, Logger}
 import org.apache.spark.SparkConf
 import org.apache.spark.streaming.{Seconds, StreamingContext, Time}
-import org.apache.spark.streaming.kafka.{HasOffsetRanges, KafkaUtils, OffsetRange}
+import org.apache.spark.streaming.kafka010.{ConsumerStrategies, HasOffsetRanges, KafkaUtils, LocationStrategies, OffsetRange}
 
 
 /**
@@ -27,8 +25,6 @@ object KafkaDirectWithHBase {
                   offsetRanges: Array[OffsetRange],
                   htableName: String, batchTime: Time): Unit = {
     val hbaseConf = HBaseConfiguration.create()
-    val conn = ConnectionFactory.createConnection(hbaseConf)
-    val table = conn.getTable(TableName.valueOf(htableName))
     val rowKey = s"${topicName}:${groupId}:${String.valueOf(batchTime.milliseconds)}"
     val put = new Put(rowKey.getBytes)
     val family = "offsets"
@@ -38,96 +34,52 @@ object KafkaDirectWithHBase {
         Bytes.toBytes(offset.untilOffset.toString))
     }
 
-    table.put(put)
-    conn.close()
-  }
-
-  // 从zookeeper中获取topic的分区数。
-  def getNumberOfPartitionsForTopicFromZK(topicName: String, groupId: String, zkrootpath: String,
-                                          sessTimeout: Int, connTimeOut: Int): Int = {
-    val zkClient = new ZkClient(zkrootpath, sessTimeout, connTimeOut)
-    val numberOfPartitions = ZkUtils.getAllPartitions(zkClient).toList.count(_.topic == topicName)
-    zkClient.close()
-    numberOfPartitions
-  }
-
-  // 从HBase中获取最新的offset
-  def getLastestOffsets(topicName: String, groupId: String,
-                        htableName: String, zkrootpath: String,
-                        sessTimeout: Int, connTimeOut: Int): Map[TopicAndPartition, Long] = {
-    // 从zookeeper获取给定topic的Partition的个数
-    val numberOfPartitions = getNumberOfPartitionsForTopicFromZK(topicName, groupId, zkrootpath, sessTimeout, connTimeOut)
-    val hbaseConf = HBaseConfiguration.create()
-
-    // 从hbase中获取最后提交的offset
     val conn = ConnectionFactory.createConnection(hbaseConf)
-    val table = conn.getTable(TableName.valueOf(htableName))
-    val startRow = topicName + ":" + groupId + ":" + String.valueOf(System.currentTimeMillis())
-    val stopRow = topicName + ":" + groupId + ":" + 0
-    val scan = new Scan()
-    val scanner = table.getScanner(scan.withStartRow(startRow.getBytes).withStopRow(stopRow.getBytes).setReversed(true))
-    val result = scanner.next()
+    try {
+      val table = conn.getTable(TableName.valueOf(htableName))
+      try table.put(put) finally table.close()
+    } finally conn.close()
+  }
 
-    var hbaseNumberOfPartitions = 0 // 在hbase中获取的分区数量
-    if (result != null) {
-      // 将分区数量设置为hbase表的列数量
-      hbaseNumberOfPartitions = result.listCells().size()
-    }
-
-    val fromOffsets = collection.mutable.Map[TopicAndPartition, Long]()
-    // 等于0，代表HBase中没有保存任何信息。那么就将值初始化为0
-    if (hbaseNumberOfPartitions == 0) {
-      for (partition <- 0 until numberOfPartitions) {
-        fromOffsets += ((TopicAndPartition(topicName, partition), 0))
-      }
-    } else if (numberOfPartitions > hbaseNumberOfPartitions) { // 处理新增加的分区添加到kafka的topic
-      // 原有分区的offset正常获取
-      for (partition <- 0 until numberOfPartitions) {
-        val offset = Bytes.toString(result.getValue(Bytes.toBytes("offsets"),
-          Bytes.toBytes(partition.toString)))
-        fromOffsets += ((TopicAndPartition(topicName, partition), offset.toLong))
-      }
-
-      // 新分区的offset置为0
-      for (partition <- hbaseNumberOfPartitions until numberOfPartitions) {
-        fromOffsets += ((TopicAndPartition(topicName, partition), 0))
-      }
-    } else {
-      // 既不是第一次，分区也没有改变。获取上次运行的offset
-      for (partition <- 0 until numberOfPartitions) {
-        val offset = Bytes.toString(result.getValue(Bytes.toBytes("offsets"),
-          Bytes.toBytes(partition.toString)))
-        fromOffsets += ((TopicAndPartition(topicName, partition), offset.toLong))
-      }
-    }
-
-    scanner.close()
-    conn.close()
-    fromOffsets.toMap
+  // 使用 Kafka 元数据查询分区，从 HBase 恢复每个分区的消费位置。
+  def latestOffsets(topic: String, group: String, tableName: String,
+                    params: Map[String, Object]): Map[TopicPartition, Long] = {
+    val consumer = new KafkaConsumer[String, String](params.asJava)
+    val partitions = try consumer.partitionsFor(topic).asScala.map(_.partition()).toList
+                     finally consumer.close()
+    val conn = ConnectionFactory.createConnection(HBaseConfiguration.create())
+    try {
+      val table = conn.getTable(TableName.valueOf(tableName))
+      try {
+        val prefix = s"$topic:$group:"
+        val scan = new Scan().withStartRow(Bytes.toBytes(prefix + System.currentTimeMillis()))
+          .withStopRow(Bytes.toBytes(prefix + "0")).setReversed(true)
+        val scanner = table.getScanner(scan)
+        val row = try Option(scanner.next()) finally scanner.close()
+        partitions.map { id =>
+          val bytes = row.flatMap(r => Option(r.getValue(Bytes.toBytes("offsets"), Bytes.toBytes(id.toString))))
+          new TopicPartition(topic, id) -> bytes.map(b => Bytes.toString(b).toLong).getOrElse(0L)
+        }.toMap
+      } finally table.close()
+    } finally conn.close()
   }
 
   def main(args: Array[String]): Unit = {
     val processingInterval = 2
     val brokers = "node1:9092"
     val topics = "mykafka1"
-    val kafkaParams = Map[String, String]("metadata.broker.list" -> brokers,
-      "auto.offset.reset" -> "smallest")
     val groupId = "mycgHBase"
     val hbaseTableName = "kafka_offsets"
-    val zkRootPath = "node1:2181/kafka0.11"
-
-    Logger.getLogger("org").setLevel(Level.WARN)
-    val sparkConf = new SparkConf().setAppName(s"${this.getClass.getCanonicalName}").setMaster("local[2]")
+    val kafkaParams = Map[String, Object](
+      "bootstrap.servers" -> brokers, "group.id" -> groupId,
+      "key.deserializer" -> classOf[StringDeserializer],
+      "value.deserializer" -> classOf[StringDeserializer],
+      "enable.auto.commit" -> java.lang.Boolean.FALSE, "auto.offset.reset" -> "earliest")
+    val sparkConf = new SparkConf().setAppName("KafkaDirectWithHBase").setMaster("local[2]")
     val ssc = new StreamingContext(sparkConf, Seconds(processingInterval))
-
-    // 获取 offsets。这个代码只在streaming程序启动时执行（只能看见一次打印的结果）
-    val fromOffsets = getLastestOffsets(topics, groupId, hbaseTableName, zkRootPath, 30000, 30000)
-    println(s"fromOffsets = $fromOffsets")
-
-    // 获取kafkaStream
-    val messageHandler = (mmd: MessageAndMetadata[String, String]) => (mmd.topic, mmd.message())
-    val kafkaStream = KafkaUtils.createDirectStream[String, String,
-      StringDecoder, StringDecoder, (String, String)](ssc, kafkaParams, fromOffsets, messageHandler)
+    val fromOffsets = latestOffsets(topics, groupId, hbaseTableName, kafkaParams)
+    val kafkaStream = KafkaUtils.createDirectStream[String, String](ssc, LocationStrategies.PreferConsistent,
+      ConsumerStrategies.Assign[String, String](fromOffsets.keys.toList, kafkaParams, fromOffsets))
 
     // 这里是具体的业务逻辑(省略)
 

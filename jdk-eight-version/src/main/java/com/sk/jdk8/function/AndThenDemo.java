@@ -1,6 +1,5 @@
 package com.sk.jdk8.function;
 
-import jdk.nashorn.internal.ir.FunctionCall;
 
 import java.util.function.Function;
 

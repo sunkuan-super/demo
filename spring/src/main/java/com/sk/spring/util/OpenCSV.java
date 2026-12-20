@@ -20,7 +20,7 @@ public class OpenCSV {
     public void CSVReadAll() throws Exception {
         File csv = new File(dir + "/file", "readerTest.csv");
 
-        CSVReader reader = new CSVReader(new InputStreamReader(new FileInputStream(csv), "GBK"), ',');
+        CSVReader reader = new CSVReader(new InputStreamReader(new FileInputStream(csv), "GBK"));
         String [] header = reader.readNext();   //用readnext读取之后就不存在于stream中了
         for (String s : header) {
             System.out.print(s + ",");
@@ -45,7 +45,7 @@ public class OpenCSV {
             list.add(ss);
         }
 
-        CSVWriter writer = new CSVWriter(new OutputStreamWriter(new FileOutputStream(csv),"GBK"),CSVWriter.DEFAULT_SEPARATOR, CSVWriter.NO_QUOTE_CHARACTER);
+        CSVWriter writer = new CSVWriter(new OutputStreamWriter(new FileOutputStream(csv),"GBK"),CSVWriter.DEFAULT_SEPARATOR, CSVWriter.NO_QUOTE_CHARACTER, CSVWriter.DEFAULT_ESCAPE_CHARACTER, CSVWriter.DEFAULT_LINE_END);
         writer.writeNext(new String[]{s1, s1, s1, s1});
         writer.writeNext(new String[]{"#","#","#","#"});
         writer.writeAll(list);

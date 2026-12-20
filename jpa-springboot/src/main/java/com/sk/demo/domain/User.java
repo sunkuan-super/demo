@@ -2,7 +2,7 @@ package com.sk.demo.domain;
 
 import lombok.Data;
 
-import javax.persistence.*;
+import jakarta.persistence.*;
 
 /**
  * @Title: User

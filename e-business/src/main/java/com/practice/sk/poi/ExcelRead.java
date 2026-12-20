@@ -1,20 +1,16 @@
 package com.practice.sk.poi;
 
-import com.alibaba.excel.util.StringUtils;
-import com.monitorjbl.xlsx.StreamingReader;
-import org.apache.poi.hssf.usermodel.HSSFDateUtil;
+import com.github.pjfanning.xlsx.StreamingReader;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.eventusermodel.XSSFReader;
-import org.apache.poi.xssf.model.SharedStringsTable;
-import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.model.SharedStrings;
 import org.apache.poi.xssf.usermodel.XSSFFormulaEvaluator;
-import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.joda.time.DateTime;
 import org.xml.sax.*;
 import org.xml.sax.helpers.DefaultHandler;
-import org.xml.sax.helpers.XMLReaderFactory;
+import org.apache.poi.util.XMLHelper;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -67,10 +63,7 @@ public class ExcelRead {
             for (int i1 = 0; i1 < physicalNumberOfCells; i1++) {
                 Cell cell = row1.getCell(i1);
 
-                int cellType = cell.getCellType();
-                if()
-                cell.setCellType(CellType.STRING);
-                String stringCellValue = cell.getStringCellValue();
+                String stringCellValue = new DataFormatter().formatCellValue(cell);
                 System.out.println(stringCellValue);
             }
         }
@@ -113,34 +106,32 @@ public class ExcelRead {
                 if (cell == null) {
                     continue;
                 }
-                int cellType = cell.getCellType();
+                CellType cellType = cell.getCellType();
                 String cellTypeStr = "";
                 switch (cellType) {
-                    case Cell
-                            .CELL_TYPE_STRING:
+                    case STRING:
 //                        System.out.println("【字符串】");
                         cellTypeStr = cell.getStringCellValue();
                         break;
-                    case XSSFCell.CELL_TYPE_BOOLEAN:
+                    case BOOLEAN:
                         //System.out.println("【布尔】");
                         cellTypeStr = String.valueOf(cell.getBooleanCellValue());
                         break;
-                    case Cell.CELL_TYPE_BLANK:
+                    case BLANK:
                         //System.out.println("【空】");
                         break;
-                    case Cell.CELL_TYPE_NUMERIC:
+                    case NUMERIC:
 //                        System.out.println("【数字类型】");
-                        if (HSSFDateUtil.isCellDateFormatted(cell)) {
+                        if (DateUtil.isCellDateFormatted(cell)) {
                             //System.out.println("【日期】");
                             Date date = cell.getDateCellValue();
                             cellTypeStr = new DateTime(date).toString("yyyy-MM-dd HH:mm:ss");
                         } else {
                             //System.out.println("【普通数字】");
-                            cell.setCellType(XSSFCell.CELL_TYPE_STRING);
-                            cellTypeStr = cell.toString();
+                            cellTypeStr = new DataFormatter().formatCellValue(cell);
                         }
                         break;
-                    case Cell.CELL_TYPE_ERROR:
+                    case ERROR:
                         //System.out.println("【类型错误】");
                         break;
                     default:
@@ -165,9 +156,9 @@ public class ExcelRead {
         //拿到计算公式
         FormulaEvaluator formulaEvaluator = new XSSFFormulaEvaluator((XSSFWorkbook) workbook);
 
-        int cellType = cell.getCellType();
+        CellType cellType = cell.getCellType();
         switch (cellType) {
-            case Cell.CELL_TYPE_FORMULA:
+            case FORMULA:
 //                String formula = cell.getCellFormula();
 //                System.out.println("计算公式： " + formula);
 
@@ -235,7 +226,7 @@ public class ExcelRead {
             return "";
         }
 
-        CellType cellType = cell.getCellTypeEnum();
+        CellType cellType = cell.getCellType();
         switch (cellType) {
             case NUMERIC:
                 return String.valueOf(cell.getNumericCellValue());
@@ -250,14 +241,14 @@ public class ExcelRead {
                 return String.valueOf(cell.getErrorCellValue());
             case BLANK:
             default:
-                return StringUtils.EMPTY;
+                return "";
         }
     }
 
     public void processOneSheet(String filename) throws Exception {
         OPCPackage pkg = OPCPackage.open(filename);
         XSSFReader r = new XSSFReader(pkg);
-        SharedStringsTable sst = r.getSharedStringsTable();
+        SharedStrings sst = r.getSharedStringsTable();
 
         XMLReader parser = fetchSheetParser(sst);
 
@@ -268,8 +259,8 @@ public class ExcelRead {
         sheet2.close();
     }
 
-    public XMLReader fetchSheetParser(SharedStringsTable sst) throws SAXException {
-        XMLReader parser = XMLReaderFactory.createXMLReader("org.apache.xerces.parsers.SAXParser");
+    public XMLReader fetchSheetParser(SharedStrings sst) throws SAXException, javax.xml.parsers.ParserConfigurationException {
+        XMLReader parser = XMLHelper.newXMLReader();
         ContentHandler handler = new SheetHandler(sst);
         parser.setContentHandler(handler);
         return parser;
@@ -279,11 +270,11 @@ public class ExcelRead {
      * 处理sax的handler
      */
     private static class SheetHandler extends DefaultHandler {
-        private SharedStringsTable sst;
+        private SharedStrings sst;
         private String lastContents;
         private boolean nextIsString;
 
-        private SheetHandler(SharedStringsTable sst) {
+        private SheetHandler(SharedStrings sst) {
             this.sst = sst;
         }
 
@@ -309,7 +300,7 @@ public class ExcelRead {
                 throws SAXException {
             if (nextIsString) {
                 int idx = Integer.parseInt(lastContents);
-                lastContents = new XSSFRichTextString(sst.getEntryAt(idx)).toString();
+                lastContents = sst.getItemAt(idx).getString();
                 nextIsString = false;
             }
 
